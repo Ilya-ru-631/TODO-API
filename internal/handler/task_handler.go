@@ -10,8 +10,61 @@ import (
 	"strings"
 
 	"todo_api/internal/apierror"
+	"todo_api/internal/models"
 	"todo_api/internal/service"
 )
+
+const (
+	defaultPage  = 1
+	defaultLimit = 5
+	minPage      = 1
+	maxPage      = 1000
+	minLimit     = 1
+	maxLimit     = 20
+)
+
+func parseIntParam(str string, def int, minVal int, maxVal int) (int, error) {
+	if str == "" {
+		return def, nil
+	}
+
+	parseStr, err := strconv.Atoi(str)
+	if err != nil {
+		return 0, err
+	}
+
+	if parseStr < minVal {
+		return minVal, nil
+	}
+
+	if parseStr > maxVal {
+		return maxVal, nil
+	}
+
+	return parseStr, nil
+}
+
+func parsePagination(r *http.Request) (models.Pagination, string, error) {
+	page := r.URL.Query().Get("page")
+	limit := r.URL.Query().Get("limit")
+
+	pageParse, err := parseIntParam(page, defaultPage, minPage, maxPage)
+	if err != nil {
+		return models.Pagination{}, "page", err
+	}
+
+	limitParse, err := parseIntParam(limit, defaultLimit, minLimit, maxLimit)
+	if err != nil {
+		return models.Pagination{}, "limit", err
+	}
+
+	res := models.Pagination{
+		Page:  pageParse,
+		Limit: limitParse,
+	}
+
+	return res, "", nil
+}
 
 type TaskHandler struct {
 	service *service.TaskService
@@ -31,7 +84,13 @@ func (h *TaskHandler) GetAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tasks, err := h.service.GetAll(r.Context(), userID)
+	pagination, fieldError, err := parsePagination(r)
+	if err != nil {
+		apierror.WriteValidation(w, apierror.CodeValidation, "Parameter pagination must be a number", fieldError)
+		return
+	}
+
+	tasks, total, err := h.service.GetAll(r.Context(), userID, pagination)
 	if err != nil {
 		h.log.ErrorContext(r.Context(), "failed to get tasks",
 			slog.Int("user_id", userID),
@@ -41,10 +100,20 @@ func (h *TaskHandler) GetAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	response := TaskListResponse{
+		Tasks:      tasks,
+		Page:       pagination.Page,
+		Limit:      pagination.Limit,
+		Total:      total,
+		TotalPages: pagination.TotalPages(total),
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 
-	if err := json.NewEncoder(w).Encode(tasks); err != nil {
-		log.Printf("failed to encode response: %v", err)
+	if err := json.NewEncoder(w).Encode(response); err != nil {
+		h.log.ErrorContext(r.Context(), "failed to encode response",
+			slog.Any("err", err),
+		)
 	}
 }
 

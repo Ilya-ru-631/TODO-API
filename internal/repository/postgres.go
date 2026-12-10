@@ -23,11 +23,38 @@ func nullStringToPtr(ns sql.NullString) *string {
 	return &ns.String
 }
 
-func (p *PostgresRepo) GetAll(ctx context.Context, userID int) ([]models.Task, error) {
-	// order by id ask (add)
-	rows, err := p.db.QueryContext(ctx, "SELECT id, title, description, done, user_id FROM tasks WHERE user_id = $1", userID)
+func (p *PostgresRepo) ExistsAliveTitle(ctx context.Context, userID int, title string) (bool, error) {
+	query := `SELECT EXISTS
+	(SELECT 1 FROM tasks 
+	WHERE user_id = $1 
+	AND title = $2
+	AND done = false)`
+
+	row := p.db.QueryRowContext(ctx, query, userID, title)
+
+	var flag bool
+	err := row.Scan(&flag)
 	if err != nil {
-		return nil, err
+		return false, err
+	}
+	return flag, nil
+}
+
+func (p *PostgresRepo) GetAll(ctx context.Context, userID int, pag models.Pagination) ([]models.Task, int, error) {
+	query := `SELECT id, title, description, done, user_id 
+	FROM tasks 
+	WHERE user_id = $1
+	ORDER BY id
+	LIMIT $2 OFFSET $3`
+
+	offset, err := pag.Offset()
+	if err != nil {
+		return nil, 0, err
+	}
+
+	rows, err := p.db.QueryContext(ctx, query, userID, pag.Limit, offset)
+	if err != nil {
+		return nil, 0, err
 	}
 	defer func() {
 		_ = rows.Close()
@@ -39,7 +66,7 @@ func (p *PostgresRepo) GetAll(ctx context.Context, userID int) ([]models.Task, e
 		var desc sql.NullString
 
 		if err := rows.Scan(&t.ID, &t.Title, &desc, &t.Done, &t.UserID); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 
 		t.Description = nullStringToPtr(desc)
@@ -47,9 +74,18 @@ func (p *PostgresRepo) GetAll(ctx context.Context, userID int) ([]models.Task, e
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return tasks, nil
+
+	queryTotal := `SELECT COUNT(*) FROM tasks WHERE user_id = $1`
+
+	row := p.db.QueryRowContext(ctx, queryTotal, userID)
+	var total int
+	err = row.Scan(&total)
+	if err != nil {
+		return nil, 0, err
+	}
+	return tasks, total, nil
 }
 
 func (p *PostgresRepo) GetByID(ctx context.Context, id, userID int) (models.Task, error) {
