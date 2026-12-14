@@ -2,6 +2,14 @@ package handler
 
 import "todo_api/internal/models"
 
+type TaskListResponse struct {
+	Tasks      []models.Task `json:"tasks"`
+	Page       int           `json:"page"`
+	Limit      int           `json:"limit"`
+	Total      int           `json:"total"`
+	TotalPages int           `json:"total_pages"`
+}
+
 type RegisterRequest struct {
 	Username string `json:"username"`
 	Password string `json:"password"`

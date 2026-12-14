@@ -23,27 +23,25 @@ var (
 )
 
 func (s *TaskService) Create(ctx context.Context, userID int, t models.Task) (models.Task, error) {
-	tasks, err := s.repo.GetAll(ctx, userID)
+	flag, err := s.repo.ExistsActiveTitle(ctx, userID, t.Title)
 	if err != nil {
 		return models.Task{}, err
 	}
 
-	for _, task := range tasks {
-		if task.Title == t.Title && !task.Done {
-			return models.Task{}, ErrDuplicateTitle
-		}
+	if flag {
+		return models.Task{}, ErrDuplicateTitle
 	}
 
 	t.UserID = userID
 	return TaskResult(s.repo.Create(ctx, t))
 }
 
-func (s *TaskService) GetAll(ctx context.Context, userID int) ([]models.Task, error) {
-	tasks, err := s.repo.GetAll(ctx, userID)
+func (s *TaskService) GetAll(ctx context.Context, userID int, pag models.Pagination) ([]models.Task, int, error) {
+	tasks, total, err := s.repo.GetAll(ctx, userID, pag)
 	if err != nil {
-		return []models.Task{}, err
+		return []models.Task{}, 0, err
 	}
-	return tasks, nil
+	return tasks, total, nil
 }
 
 func (s *TaskService) GetByID(ctx context.Context, id, userID int) (models.Task, error) {

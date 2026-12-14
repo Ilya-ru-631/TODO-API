@@ -19,15 +19,16 @@ import (
 )
 
 type fakeRepo struct {
-	GetAllFunc  func(ctx context.Context, userID int) ([]models.Task, error)
-	GetByIDFunc func(ctx context.Context, id, userID int) (models.Task, error)
-	CreateFunc  func(ctx context.Context, t models.Task) (models.Task, error)
-	UpdateFunc  func(ctx context.Context, id, userID int, t models.Task) (models.Task, error)
-	DeleteFunc  func(ctx context.Context, id, userID int) error
+	GetAllFunc            func(ctx context.Context, userID int, pag models.Pagination) ([]models.Task, int, error)
+	GetByIDFunc           func(ctx context.Context, id, userID int) (models.Task, error)
+	CreateFunc            func(ctx context.Context, t models.Task) (models.Task, error)
+	UpdateFunc            func(ctx context.Context, id, userID int, t models.Task) (models.Task, error)
+	DeleteFunc            func(ctx context.Context, id, userID int) error
+	ExistsActiveTitleFunc func(ctx context.Context, userID int, title string) (bool, error)
 }
 
-func (f *fakeRepo) GetAll(ctx context.Context, userID int) ([]models.Task, error) {
-	return f.GetAllFunc(ctx, userID)
+func (f *fakeRepo) GetAll(ctx context.Context, userID int, pag models.Pagination) ([]models.Task, int, error) {
+	return f.GetAllFunc(ctx, userID, pag)
 }
 
 func (f *fakeRepo) GetByID(ctx context.Context, id, userID int) (models.Task, error) {
@@ -46,19 +47,26 @@ func (f *fakeRepo) Delete(ctx context.Context, id, userID int) error {
 	return f.DeleteFunc(ctx, id, userID)
 }
 
+func (f *fakeRepo) ExistsActiveTitle(ctx context.Context, userID int, title string) (bool, error) {
+	return f.ExistsActiveTitleFunc(ctx, userID, title)
+}
+
 func Test_GetAll(t *testing.T) {
 	wantUserID := 1
-	want := []models.Task{
-		{ID: 1, UserID: wantUserID, Title: "Homework", Done: false},
+	const wantTotal = 2
+	wantTasks := []models.Task{
 		{ID: 2, UserID: wantUserID, Title: "Dinner", Done: true},
 	}
 
 	repo := &fakeRepo{
-		GetAllFunc: func(ctx context.Context, userID int) ([]models.Task, error) {
+		GetAllFunc: func(ctx context.Context, userID int, pag models.Pagination) ([]models.Task, int, error) {
 			if userID != wantUserID {
 				t.Errorf("got: %v, want: %v", userID, wantUserID)
 			}
-			return want, nil
+			if pag.Page != 2 || pag.Limit != 1 {
+				t.Errorf("got pagination: %+v, want page=2 limit=1", pag)
+			}
+			return wantTasks, wantTotal, nil
 		},
 	}
 
@@ -66,7 +74,7 @@ func Test_GetAll(t *testing.T) {
 	sloger := logger.New("dev")
 	h := NewTaskHandler(svc, sloger)
 
-	req := httptest.NewRequest("GET", "/tasks/", nil)
+	req := httptest.NewRequest("GET", "/tasks/?page=2&limit=1", nil)
 	rec := httptest.NewRecorder()
 
 	ctx := context.WithValue(req.Context(), userIDKey, wantUserID)
@@ -74,25 +82,101 @@ func Test_GetAll(t *testing.T) {
 	h.GetAll(rec, req)
 
 	if rec.Code != http.StatusOK {
-		t.Errorf("got: %v, want: %v", rec.Code, http.StatusOK)
+		t.Fatalf("got: %v, want: %v", rec.Code, http.StatusOK)
 	}
 
-	var data []models.Task
-	err := json.Unmarshal(rec.Body.Bytes(), &data)
-	if err != nil {
-		t.Errorf("error for parsing body: %v", err)
+	var data TaskListResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &data); err != nil {
+		t.Fatalf("error for parsing body: %v", err)
 	}
 
-	if !reflect.DeepEqual(data, want) {
-		t.Errorf("got: %+v, want: %+v", data, want)
+	if !reflect.DeepEqual(data.Tasks, wantTasks) {
+		t.Errorf("got tasks: %+v, want: %+v", data.Tasks, wantTasks)
+	}
+
+	if data.Page != 2 || data.Limit != 1 || data.Total != wantTotal || data.TotalPages != 2 {
+		t.Errorf("got meta: page=%d limit=%d total=%d total_pages=%d, want page=2 limit=1 total=2 total_pages=2",
+			data.Page, data.Limit, data.Total, data.TotalPages)
+	}
+}
+
+func Test_GetAll_InvalidPagination(t *testing.T) {
+	repo := &fakeRepo{
+		GetAllFunc: func(ctx context.Context, userID int, pag models.Pagination) ([]models.Task, int, error) {
+			t.Errorf("repository must not be called on invalid pagination")
+			return nil, 0, nil
+		},
+	}
+
+	svc := service.NewTaskService(repo)
+	sloger := logger.New("dev")
+	h := NewTaskHandler(svc, sloger)
+
+	req := httptest.NewRequest("GET", "/tasks/?page=abc", nil)
+	rec := httptest.NewRecorder()
+
+	ctx := context.WithValue(req.Context(), userIDKey, 1)
+	req = req.WithContext(ctx)
+	h.GetAll(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("got: %v, want: %v", rec.Code, http.StatusBadRequest)
+	}
+
+	got := decodeAPIError(t, rec)
+	if got.Code != apierror.CodeValidation || got.Field != "page" {
+		t.Errorf("got code: %v field: %v, want code: %v field: page", got.Code, got.Field, apierror.CodeValidation)
+	}
+}
+
+func Test_ParsePagination(t *testing.T) {
+	tests := []struct {
+		name      string
+		query     string
+		wantPage  int
+		wantLimit int
+		wantField string
+		wantErr   bool
+	}{
+		{name: "defaults", query: "", wantPage: 1, wantLimit: 5},
+		{name: "valid", query: "?page=3&limit=10", wantPage: 3, wantLimit: 10},
+		{name: "below_min", query: "?page=-5&limit=0", wantPage: 1, wantLimit: 1},
+		{name: "above_max", query: "?page=5000&limit=100", wantPage: 1000, wantLimit: 20},
+		{name: "invalid_page", query: "?page=abc", wantField: "page", wantErr: true},
+		{name: "invalid_limit", query: "?limit=abc", wantField: "limit", wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest("GET", "/tasks/"+tt.query, nil)
+			got, field, err := parsePagination(req)
+
+			if tt.wantErr {
+				if err == nil {
+					t.Fatalf("got nil error, want error")
+				}
+				if field != tt.wantField {
+					t.Errorf("got field: %v, want: %v", field, tt.wantField)
+				}
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("got error: %v", err)
+			}
+
+			if got.Page != tt.wantPage || got.Limit != tt.wantLimit {
+				t.Errorf("got: %+v, want page=%d limit=%d", got, tt.wantPage, tt.wantLimit)
+			}
+		})
 	}
 }
 
 func Test_Unauthorized(t *testing.T) {
 	repo := &fakeRepo{
-		GetAllFunc: func(ctx context.Context, userID int) ([]models.Task, error) {
+		GetAllFunc: func(ctx context.Context, userID int, pag models.Pagination) ([]models.Task, int, error) {
 			t.Errorf("repository must not be called without userID")
-			return nil, nil
+			return nil, 0, nil
 		},
 		GetByIDFunc: func(ctx context.Context, id, userID int) (models.Task, error) {
 			t.Errorf("repository must not be called without userID")
@@ -315,22 +399,25 @@ func Test_Create(t *testing.T) {
 	want.UserID = 2
 
 	repo := &fakeRepo{
+		ExistsActiveTitleFunc: func(ctx context.Context, userID int, title string) (bool, error) {
+			if userID != want.UserID {
+				t.Errorf("got: %v, want: %v", userID, want.UserID)
+			}
+
+			if title != input.Title {
+				t.Errorf("got: %v, want: %v", title, input.Title)
+			}
+			return false, nil
+		},
 		CreateFunc: func(ctx context.Context, mt models.Task) (models.Task, error) {
 			if mt.UserID != want.UserID {
 				t.Errorf("got: %v, want: %v", mt.UserID, want.UserID)
-			}
-
-			if mt.Title == "" {
-				t.Errorf("empty title")
 			}
 
 			if mt.Title != input.Title {
 				t.Errorf("got: %v, want: %v", mt.Title, input.Title)
 			}
 			return want, nil
-		},
-		GetAllFunc: func(ctx context.Context, userID int) ([]models.Task, error) {
-			return []models.Task{}, nil
 		},
 	}
 
@@ -370,9 +457,9 @@ func Test_Create_InvalidJSON(t *testing.T) {
 			t.Errorf("repository must not be called on invalid JSON")
 			return mt, nil
 		},
-		GetAllFunc: func(ctx context.Context, userID int) ([]models.Task, error) {
+		GetAllFunc: func(ctx context.Context, userID int, pag models.Pagination) ([]models.Task, int, error) {
 			t.Errorf("repository must not be called on invalid JSON")
-			return nil, nil
+			return nil, 0, nil
 		},
 	}
 
@@ -405,9 +492,9 @@ func Test_Create_EmptyTitle(t *testing.T) {
 			t.Errorf("repository must not be called on empty title")
 			return models.Task{}, nil
 		},
-		GetAllFunc: func(ctx context.Context, userID int) ([]models.Task, error) {
+		GetAllFunc: func(ctx context.Context, userID int, pag models.Pagination) ([]models.Task, int, error) {
 			t.Errorf("repository must not be called on empty title")
-			return nil, nil
+			return nil, 0, nil
 		},
 	}
 
@@ -462,8 +549,11 @@ func Test_Create_Duplicate(t *testing.T) {
 	wantUserID := 2
 
 	repo := &fakeRepo{
-		GetAllFunc: func(ctx context.Context, userID int) ([]models.Task, error) {
-			return []models.Task{{Title: "Dinner", Done: false}}, nil
+		ExistsActiveTitleFunc: func(ctx context.Context, userID int, title string) (bool, error) {
+			if userID != wantUserID {
+				t.Errorf("got: %v, want: %v", userID, wantUserID)
+			}
+			return true, nil
 		},
 		CreateFunc: func(ctx context.Context, mt models.Task) (models.Task, error) {
 			t.Errorf("repository must not be called on duplicate title")
@@ -497,9 +587,9 @@ func Test_Create_BodyTooLarge(t *testing.T) {
 	wantUserID := 2
 
 	repo := &fakeRepo{
-		GetAllFunc: func(ctx context.Context, userID int) ([]models.Task, error) {
+		GetAllFunc: func(ctx context.Context, userID int, pag models.Pagination) ([]models.Task, int, error) {
 			t.Errorf("repository must not be called on too large body")
-			return nil, nil
+			return nil, 0, nil
 		},
 		CreateFunc: func(ctx context.Context, mt models.Task) (models.Task, error) {
 			t.Errorf("repository must not be called on too large body")
@@ -521,8 +611,14 @@ func Test_Create_BodyTooLarge(t *testing.T) {
 
 	h.Create(rec, req)
 
+	// MaxBytesReader error is currently reported as INVALID_JSON.
 	if rec.Code != http.StatusBadRequest {
-		t.Errorf("got: %v, want: %v", rec.Code, http.StatusBadRequest)
+		t.Fatalf("got: %v, want: %v", rec.Code, http.StatusBadRequest)
+	}
+
+	got := decodeAPIError(t, rec)
+	if got.Code != apierror.CodeInvalidJSON {
+		t.Errorf("got code: %v, want: %v", got.Code, apierror.CodeInvalidJSON)
 	}
 }
 
@@ -531,14 +627,17 @@ func Test_InternalError(t *testing.T) {
 	errDB := errors.New("db down")
 
 	repo := &fakeRepo{
-		GetAllFunc: func(ctx context.Context, userID int) ([]models.Task, error) {
-			return nil, errDB
+		GetAllFunc: func(ctx context.Context, userID int, pag models.Pagination) ([]models.Task, int, error) {
+			return nil, 0, errDB
 		},
 		GetByIDFunc: func(ctx context.Context, id, userID int) (models.Task, error) {
 			return models.Task{}, errDB
 		},
+		ExistsActiveTitleFunc: func(ctx context.Context, userID int, title string) (bool, error) {
+			return false, errDB
+		},
 		CreateFunc: func(ctx context.Context, mt models.Task) (models.Task, error) {
-			return models.Task{}, nil
+			return models.Task{}, errDB
 		},
 		UpdateFunc: func(ctx context.Context, id, userID int, mt models.Task) (models.Task, error) {
 			return models.Task{}, errDB
@@ -875,8 +974,14 @@ func Test_Update_BodyTooLarge(t *testing.T) {
 
 	h.Update(rec, req)
 
+	// MaxBytesReader error is currently reported as INVALID_JSON.
 	if rec.Code != http.StatusBadRequest {
-		t.Errorf("got: %v, want: %v", rec.Code, http.StatusBadRequest)
+		t.Fatalf("got: %v, want: %v", rec.Code, http.StatusBadRequest)
+	}
+
+	got := decodeAPIError(t, rec)
+	if got.Code != apierror.CodeInvalidJSON {
+		t.Errorf("got code: %v, want: %v", got.Code, apierror.CodeInvalidJSON)
 	}
 }
 
