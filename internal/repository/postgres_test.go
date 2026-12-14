@@ -143,41 +143,61 @@ func Test_GetAll(t *testing.T) {
 	tasksOwner = append(tasksOwner, secondTask)
 
 	cases := []struct {
-		name     string
-		userID   int
-		arrTasks []models.Task
-		wantErr  error
-		pag      models.Pagination
+		name      string
+		userID    int
+		pag       models.Pagination
+		arrTasks  []models.Task
+		wantTotal int
+		wantErr   error
 	}{
 		{
-			name:     "good_test",
-			userID:   userID,
-			arrTasks: tasksFirst,
-			wantErr:  nil,
+			name:      "good_test",
+			userID:    userID,
+			pag:       models.Pagination{Page: 1, Limit: 10},
+			arrTasks:  tasksFirst,
+			wantTotal: len(tasksFirst),
 		},
 		{
-			name:     "owner_user",
-			userID:   ownerUserID,
-			arrTasks: tasksOwner,
-			wantErr:  nil,
+			name:      "owner_user",
+			userID:    ownerUserID,
+			pag:       models.Pagination{Page: 1, Limit: 10},
+			arrTasks:  tasksOwner,
+			wantTotal: len(tasksOwner),
 		},
 		{
 			name:     "empty_array",
 			userID:   emptyArrUserID,
+			pag:      models.Pagination{Page: 1, Limit: 10},
 			arrTasks: []models.Task{},
-			wantErr:  nil,
+		},
+		{
+			name:      "second_page",
+			userID:    userID,
+			pag:       models.Pagination{Page: 2, Limit: 1},
+			arrTasks:  tasksFirst[1:],
+			wantTotal: len(tasksFirst),
+		},
+		{
+			name:    "invalid_pagination",
+			userID:  userID,
+			pag:     models.Pagination{Page: 0, Limit: 10},
+			wantErr: models.ErrInvalidPagination,
 		},
 	}
 
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
-			tasks, _, err := repo.GetAll(context.Background(), tt.userID, tt.pag)
+			tasks, total, err := repo.GetAll(context.Background(), tt.userID, tt.pag)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("got error: %v, want error: %v", err, tt.wantErr)
 			}
 
 			if !reflect.DeepEqual(tasks, tt.arrTasks) {
 				t.Fatalf("got array for tasks: %v, want array for tasks: %v", tasks, tt.arrTasks)
+			}
+
+			if total != tt.wantTotal {
+				t.Errorf("got total: %d, want total: %d", total, tt.wantTotal)
 			}
 		})
 	}
