@@ -30,7 +30,7 @@ func (s *TaskService) Create(ctx context.Context, userID int, t models.Task) (mo
 
 	if flag {
 		return models.Task{}, ErrDuplicateTitle
-	}	
+	}
 
 	t.UserID = userID
 	return TaskResult(s.repo.Create(ctx, t))
@@ -60,11 +60,6 @@ func (s *TaskService) Update(ctx context.Context, id, userID int, t models.Task)
 	//Заглушка, далее когда появится поле is-progress нужно будет поменять данную функцию
 	return TaskResult(s.repo.Update(ctx, id, userID, t))
 }
-
-func (s *TaskService) ExistsActiveTitle(ctx context.Context, userID int, title string) (bool, error) {
-	return s.repo.ExistsActiveTitle(ctx, userID, title)
-}
-
 
 func TaskResult(t models.Task, err error) (models.Task, error) {
 	if err != nil {

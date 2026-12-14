@@ -8,6 +8,7 @@ const CONFIG = {
   REGISTER_URL: `${API_PREFIX}/register`,
   TASKS_URL: `${API_PREFIX}/tasks`,
   TASK_URL: (id) => `${API_PREFIX}/tasks/${id}`,
+  PAGE_LIMIT: 6, // стикеров на странице; сервер принимает от 5 до 20
 };
 
 /* ---------- тексты ошибок ----------
@@ -34,6 +35,8 @@ const FIELD_LABELS = {
   password: "Пароль",
   title: "Название",
   description: "Описание",
+  page: "Страница",
+  limit: "Размер страницы",
 };
 
 const GENERIC_TEXT = "Что-то пошло не так. Попробуйте ещё раз.";
@@ -59,7 +62,7 @@ class ApiError extends Error {
 }
 
 const $ = (id) => document.getElementById(id);
-const state = { tasks: [], filter: "all", editingId: null };
+const state = { tasks: [], page: 1, total: 0, totalPages: 1, editingId: null };
 let editRefs = {}; // поля формы редактирования, пока она открыта
 
 /* ---------- работа с API ---------- */
@@ -131,6 +134,9 @@ function show(screen) {
 function logout(message = "") {
   localStorage.removeItem("token");
   state.tasks = [];
+  state.page = 1;
+  state.total = 0;
+  state.totalPages = 1;
   state.editingId = null;
   $("task-error").textContent = "";
   $("auth-error").textContent = message;
@@ -159,8 +165,18 @@ async function auth(kind) {
 /* ---------- задачи ---------- */
 async function loadTasks() {
   try {
-    const data = await api(CONFIG.TASKS_URL);
-    state.tasks = Array.isArray(data) ? data : (data && data.tasks) || [];
+    const url = `${CONFIG.TASKS_URL}?page=${state.page}&limit=${CONFIG.PAGE_LIMIT}`;
+    const data = await api(url);
+    state.tasks = (data && data.tasks) || [];
+    state.total = (data && data.total) || 0;
+    state.totalPages = (data && data.total_pages) || 1;
+    if (data && data.page) state.page = data.page; // сервер мог поправить номер
+
+    // Страница исчезла (например, удалили последний стикер на ней): идём на последнюю.
+    if (state.page > state.totalPages) {
+      state.page = state.totalPages;
+      return loadTasks();
+    }
     render();
   } catch (e) {
     showError($("task-error"), e);
@@ -170,11 +186,6 @@ async function loadTasks() {
 async function enterApp() {
   show("app");
   await loadTasks();
-}
-
-function visibleTasks() {
-  return state.tasks.filter((t) =>
-    state.filter === "all" ? true : state.filter === "done" ? t.done : !t.done);
 }
 
 function el(tag, props = {}, ...children) {
@@ -188,15 +199,13 @@ function render() {
   const list = $("task-list");
   list.replaceChildren();
   editRefs = {};
-  const tasks = visibleTasks();
-  $("empty").hidden = tasks.length > 0;
+  $("empty").hidden = state.tasks.length > 0;
 
-  for (const t of tasks) {
-    const li = el("li", { className: "task" + (t.done ? " done" : "") });
-    const check = el("input", { type: "checkbox", checked: !!t.done, ariaLabel: "Выполнено" });
-    check.addEventListener("change", () => saveTask(t, { done: check.checked }));
+  for (const t of state.tasks) {
+    const note = el("li", { className: "task" + (t.done ? " done" : "") });
 
     if (state.editingId === t.id) {
+      note.classList.add("editing");
       const title = el("input", { value: t.title, ariaLabel: "Название" });
       const desc = el("input", { value: t.description || "", ariaLabel: "Описание" });
       editRefs = { title, description: desc };
@@ -210,11 +219,13 @@ function render() {
         clearError($("task-error"));
         render();
       });
-      const form = el("div", { className: "edit-form" }, title, desc, el("div", { className: "row" }, save, cancel));
-      li.append(check, form);
+      note.append(el("div", { className: "edit-form" }, title, desc, el("div", { className: "row" }, save, cancel)));
     } else {
-      const body = el("div", { className: "body" }, el("div", { className: "t-title" }, t.title));
-      if (t.description) body.append(el("div", { className: "t-desc" }, t.description));
+      const check = el("input", { type: "checkbox", checked: !!t.done, ariaLabel: "Выполнено" });
+      check.addEventListener("change", () => saveTask(t, { done: check.checked }));
+      note.append(el("div", { className: "head" }, check, el("div", { className: "t-title" }, t.title)));
+      if (t.description) note.append(el("div", { className: "t-desc" }, t.description));
+
       const edit = el("button", { type: "button" }, "Изменить");
       const del = el("button", { type: "button", className: "del" }, "Удалить");
       edit.addEventListener("click", () => {
@@ -223,10 +234,27 @@ function render() {
         render();
       });
       del.addEventListener("click", () => removeTask(t));
-      li.append(check, body, el("div", { className: "actions" }, edit, del));
+      note.append(el("div", { className: "actions" }, edit, del));
     }
-    list.append(li);
+    list.append(note);
   }
+
+  renderPager();
+}
+
+function renderPager() {
+  $("pager").hidden = state.totalPages <= 1;
+  $("page-info").textContent = `Страница ${state.page} из ${state.totalPages} · всего задач: ${state.total}`;
+  $("btn-prev").disabled = state.page <= 1;
+  $("btn-next").disabled = state.page >= state.totalPages;
+}
+
+function goToPage(page) {
+  if (page < 1 || page > state.totalPages) return;
+  state.page = page;
+  state.editingId = null;
+  clearError($("task-error"));
+  loadTasks();
 }
 
 // true, если задача создана: форму очищаем только в этом случае.
@@ -235,6 +263,8 @@ async function createTask(title, description) {
   clearError($("task-error"), fields);
   try {
     await api(CONFIG.TASKS_URL, { method: "POST", body: { title, description, done: false } });
+    // Новые стикеры идут в конец списка: открываем страницу, где он окажется.
+    state.page = Math.max(1, Math.ceil((state.total + 1) / CONFIG.PAGE_LIMIT));
     await loadTasks();
     return true;
   } catch (e) {
@@ -272,32 +302,3 @@ async function removeTask(task) {
     showError($("task-error"), e);
   }
 }
-
-/* ---------- события ---------- */
-watch($("username"));
-watch($("password"));
-watch($("title"));
-watch($("description"));
-
-$("auth-form").addEventListener("submit", (e) => { e.preventDefault(); auth("login"); });
-$("btn-register").addEventListener("click", () => auth("register"));
-$("btn-logout").addEventListener("click", () => logout());
-
-$("task-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const ok = await createTask($("title").value.trim(), $("description").value.trim());
-  if (ok) {
-    $("task-form").reset();
-    $("title").focus();
-  }
-});
-
-document.querySelectorAll(".filters button").forEach((b) =>
-  b.addEventListener("click", () => {
-    state.filter = b.dataset.filter;
-    document.querySelectorAll(".filters button").forEach((x) => x.classList.toggle("active", x === b));
-    render();
-  }));
-
-/* ---------- старт ---------- */
-getToken() ? enterApp() : show("auth");

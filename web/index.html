@@ -8,7 +8,7 @@
 </head>
 <body>
   <!-- Экран входа -->
-  <main id="auth-screen" class="screen" hidden>
+  <main id="auth-screen" class="screen narrow" hidden>
     <h1>Мои задачи</h1>
     <form id="auth-form" class="card" novalidate>
       <label for="username">Имя пользователя</label>
@@ -34,22 +34,27 @@
     </header>
 
     <form id="task-form" class="card" novalidate>
-      <label for="title">Новая задача</label>
+      <label for="title">Новый стикер</label>
       <input id="title" name="title" placeholder="Что нужно сделать?">
       <input id="description" name="description" placeholder="Описание (необязательно)">
-      <button type="submit" class="primary">Добавить задачу</button>
+      <button type="submit" class="primary">Прикрепить на доску</button>
     </form>
 
     <p id="task-error" class="error" role="alert"></p>
 
-    <div class="filters" role="group" aria-label="Фильтр">
-      <button data-filter="all" class="active">Все</button>
-      <button data-filter="active">Активные</button>
-      <button data-filter="done">Выполненные</button>
+    <!-- Пробковая доска в деревянной рамке -->
+    <div class="board-frame">
+      <div class="board">
+        <ul id="task-list"></ul>
+        <p id="empty" class="empty" hidden>Доска пуста. Прикрепите первый стикер.</p>
+      </div>
     </div>
 
-    <ul id="task-list"></ul>
-    <p id="empty" class="empty" hidden>Задач пока нет. Добавьте первую выше.</p>
+    <nav id="pager" class="pager" aria-label="Страницы" hidden>
+      <button id="btn-prev" type="button">← Назад</button>
+      <span id="page-info"></span>
+      <button id="btn-next" type="button">Вперёд →</button>
+    </nav>
   </main>
 
   <script src="app.js"></script>

@@ -147,7 +147,7 @@ func Test_GetAll(t *testing.T) {
 		userID   int
 		arrTasks []models.Task
 		wantErr  error
-		pag models.Pagination
+		pag      models.Pagination
 	}{
 		{
 			name:     "good_test",

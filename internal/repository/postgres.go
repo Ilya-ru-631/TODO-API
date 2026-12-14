@@ -23,7 +23,7 @@ func nullStringToPtr(ns sql.NullString) *string {
 	return &ns.String
 }
 
-func (p *PostgresRepo) ExistsAliveTitle(ctx context.Context, userID int, title string) (bool, error) {
+func (p *PostgresRepo) ExistsActiveTitle(ctx context.Context, userID int, title string) (bool, error) {
 	query := `SELECT EXISTS
 	(SELECT 1 FROM tasks 
 	WHERE user_id = $1 
@@ -63,7 +63,7 @@ func (p *PostgresRepo) GetAll(ctx context.Context, userID int, pag models.Pagina
 	ORDER BY id
 	LIMIT $2 OFFSET $3`
 
-	rows, err := p.db.QueryContext(ctx, query, userID, pag.Limit, offset)
+	rows, err := tx.QueryContext(ctx, query, userID, pag.Limit, offset)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -90,7 +90,7 @@ func (p *PostgresRepo) GetAll(ctx context.Context, userID int, pag models.Pagina
 
 	queryTotal := `SELECT COUNT(*) FROM tasks WHERE user_id = $1`
 
-	row := p.db.QueryRowContext(ctx, queryTotal, userID)
+	row := tx.QueryRowContext(ctx, queryTotal, userID)
 	var total int
 	if err = row.Scan(&total); err != nil {
 		return nil, 0, err
