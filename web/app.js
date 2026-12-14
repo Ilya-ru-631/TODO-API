@@ -302,3 +302,29 @@ async function removeTask(task) {
     showError($("task-error"), e);
   }
 }
+
+
+/* ---------- события ---------- */
+watch($("username"));
+watch($("password"));
+watch($("title"));
+watch($("description"));
+
+$("auth-form").addEventListener("submit", (e) => { e.preventDefault(); auth("login"); });
+$("btn-register").addEventListener("click", () => auth("register"));
+$("btn-logout").addEventListener("click", () => logout());
+
+$("task-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const ok = await createTask($("title").value.trim(), $("description").value.trim());
+  if (ok) {
+    $("task-form").reset();
+    $("title").focus();
+  }
+});
+
+$("btn-prev").addEventListener("click", () => goToPage(state.page - 1));
+$("btn-next").addEventListener("click", () => goToPage(state.page + 1));
+
+/* ---------- старт ---------- */
+getToken() ? enterApp() : show("auth");
