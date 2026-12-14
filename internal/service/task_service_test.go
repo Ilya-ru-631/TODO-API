@@ -8,15 +8,16 @@ import (
 )
 
 type fakeRepo struct {
-	GetAllFunc  func(ctx context.Context, userID int) ([]models.Task, error)
-	GetByIDFunc func(ctx context.Context, id, userID int) (models.Task, error)
-	CreateFunc  func(ctx context.Context, t models.Task) (models.Task, error)
-	UpdateFunc  func(ctx context.Context, id, userID int, t models.Task) (models.Task, error)
-	DeleteFunc  func(ctx context.Context, id, userID int) error
+	GetAllFunc            func(ctx context.Context, userID int, pag models.Pagination) ([]models.Task, int, error)
+	GetByIDFunc           func(ctx context.Context, id, userID int) (models.Task, error)
+	CreateFunc            func(ctx context.Context, t models.Task) (models.Task, error)
+	UpdateFunc            func(ctx context.Context, id, userID int, t models.Task) (models.Task, error)
+	DeleteFunc            func(ctx context.Context, id, userID int) error
+	ExistsActiveTitleFunc func(ctx context.Context, userID int, title string) (bool, error)
 }
 
-func (f *fakeRepo) GetAll(ctx context.Context, userID int) ([]models.Task, error) {
-	return f.GetAllFunc(ctx, userID)
+func (f *fakeRepo) GetAll(ctx context.Context, userID int, pag models.Pagination) ([]models.Task, int, error) {
+	return f.GetAllFunc(ctx, userID, pag)
 }
 
 func (f *fakeRepo) GetByID(ctx context.Context, id, userID int) (models.Task, error) {
@@ -33,6 +34,10 @@ func (f *fakeRepo) Update(ctx context.Context, id, userID int, t models.Task) (m
 
 func (f *fakeRepo) Delete(ctx context.Context, id, userID int) error {
 	return f.DeleteFunc(ctx, id, userID)
+}
+
+func (f *fakeRepo) ExistsActiveTitle(ctx context.Context, userID int, title string) (bool, error) {
+	return f.ExistsActiveTitleFunc(ctx, userID, title)
 }
 
 func Test_Create_Duplicate(t *testing.T) {
@@ -74,12 +79,12 @@ func Test_Create_Duplicate(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			created := false
 			repo := &fakeRepo{
-				GetAllFunc: func(ctx context.Context, userID int) ([]models.Task, error) {
+				GetAllFunc: func(ctx context.Context, userID int, pag models.Pagination) ([]models.Task, int, error) {
 					if userID != wantUserID {
 						t.Errorf("got: %v, want: %v", userID, wantUserID)
 					}
 					res := tt.existing
-					return res, nil
+					return res, 0, nil
 				},
 				CreateFunc: func(ctx context.Context, mt models.Task) (models.Task, error) {
 					if mt.UserID != wantUserID {
@@ -135,8 +140,8 @@ func Test_Create_RepoErrors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			created := false
 			repo := &fakeRepo{
-				GetAllFunc: func(ctx context.Context, userID int) ([]models.Task, error) {
-					return nil, tt.getAllErr
+				GetAllFunc: func(ctx context.Context, userID int, pag models.Pagination) ([]models.Task, int, error) {
+					return nil, 0, tt.getAllErr
 				},
 				CreateFunc: func(ctx context.Context, mt models.Task) (models.Task, error) {
 					created = true

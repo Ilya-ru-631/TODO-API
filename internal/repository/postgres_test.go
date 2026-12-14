@@ -147,6 +147,7 @@ func Test_GetAll(t *testing.T) {
 		userID   int
 		arrTasks []models.Task
 		wantErr  error
+		pag models.Pagination
 	}{
 		{
 			name:     "good_test",
@@ -170,7 +171,7 @@ func Test_GetAll(t *testing.T) {
 
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
-			tasks, err := repo.GetAll(context.Background(), tt.userID)
+			tasks, _, err := repo.GetAll(context.Background(), tt.userID, tt.pag)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("got error: %v, want error: %v", err, tt.wantErr)
 			}

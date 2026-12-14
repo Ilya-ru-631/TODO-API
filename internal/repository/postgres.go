@@ -41,16 +41,27 @@ func (p *PostgresRepo) ExistsAliveTitle(ctx context.Context, userID int, title s
 }
 
 func (p *PostgresRepo) GetAll(ctx context.Context, userID int, pag models.Pagination) ([]models.Task, int, error) {
+	offset, err := pag.Offset()
+	if err != nil {
+		return nil, 0, err
+	}
+
+	tx, err := p.db.BeginTx(ctx, &sql.TxOptions{
+		Isolation: sql.LevelRepeatableRead,
+		ReadOnly:  true,
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	defer func() {
+		_ = tx.Rollback()
+	}()
+
 	query := `SELECT id, title, description, done, user_id 
 	FROM tasks 
 	WHERE user_id = $1
 	ORDER BY id
 	LIMIT $2 OFFSET $3`
-
-	offset, err := pag.Offset()
-	if err != nil {
-		return nil, 0, err
-	}
 
 	rows, err := p.db.QueryContext(ctx, query, userID, pag.Limit, offset)
 	if err != nil {
@@ -81,10 +92,13 @@ func (p *PostgresRepo) GetAll(ctx context.Context, userID int, pag models.Pagina
 
 	row := p.db.QueryRowContext(ctx, queryTotal, userID)
 	var total int
-	err = row.Scan(&total)
-	if err != nil {
+	if err = row.Scan(&total); err != nil {
 		return nil, 0, err
 	}
+	if err := tx.Commit(); err != nil {
+		return nil, 0, err
+	}
+
 	return tasks, total, nil
 }
 

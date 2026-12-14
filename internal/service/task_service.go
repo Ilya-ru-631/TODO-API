@@ -61,6 +61,11 @@ func (s *TaskService) Update(ctx context.Context, id, userID int, t models.Task)
 	return TaskResult(s.repo.Update(ctx, id, userID, t))
 }
 
+func (s *TaskService) ExistsActiveTitle(ctx context.Context, userID int, title string) (bool, error) {
+	return s.repo.ExistsActiveTitle(ctx, userID, title)
+}
+
+
 func TaskResult(t models.Task, err error) (models.Task, error) {
 	if err != nil {
 		if errors.Is(err, ErrActiveTitleActive) {

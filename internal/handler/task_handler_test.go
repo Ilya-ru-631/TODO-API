@@ -19,15 +19,16 @@ import (
 )
 
 type fakeRepo struct {
-	GetAllFunc  func(ctx context.Context, userID int) ([]models.Task, error)
-	GetByIDFunc func(ctx context.Context, id, userID int) (models.Task, error)
-	CreateFunc  func(ctx context.Context, t models.Task) (models.Task, error)
-	UpdateFunc  func(ctx context.Context, id, userID int, t models.Task) (models.Task, error)
-	DeleteFunc  func(ctx context.Context, id, userID int) error
+	GetAllFunc            func(ctx context.Context, userID int, pag models.Pagination) ([]models.Task, int, error)
+	GetByIDFunc           func(ctx context.Context, id, userID int) (models.Task, error)
+	CreateFunc            func(ctx context.Context, t models.Task) (models.Task, error)
+	UpdateFunc            func(ctx context.Context, id, userID int, t models.Task) (models.Task, error)
+	DeleteFunc            func(ctx context.Context, id, userID int) error
+	ExistsActiveTitleFunc func(ctx context.Context, userID int, title string) (bool, error)
 }
 
-func (f *fakeRepo) GetAll(ctx context.Context, userID int) ([]models.Task, error) {
-	return f.GetAllFunc(ctx, userID)
+func (f *fakeRepo) GetAll(ctx context.Context, userID int, pag models.Pagination) ([]models.Task, int, error) {
+	return f.GetAllFunc(ctx, userID, pag)
 }
 
 func (f *fakeRepo) GetByID(ctx context.Context, id, userID int) (models.Task, error) {
@@ -46,6 +47,10 @@ func (f *fakeRepo) Delete(ctx context.Context, id, userID int) error {
 	return f.DeleteFunc(ctx, id, userID)
 }
 
+func (f *fakeRepo) ExistsActiveTitle(ctx context.Context, userID int, title string) (bool, error) {
+	return f.ExistsActiveTitleFunc(ctx, userID, title)
+}
+
 func Test_GetAll(t *testing.T) {
 	wantUserID := 1
 	want := []models.Task{
@@ -54,11 +59,11 @@ func Test_GetAll(t *testing.T) {
 	}
 
 	repo := &fakeRepo{
-		GetAllFunc: func(ctx context.Context, userID int) ([]models.Task, error) {
+		GetAllFunc: func(ctx context.Context, userID int, pag models.Pagination) ([]models.Task, int, error) {
 			if userID != wantUserID {
 				t.Errorf("got: %v, want: %v", userID, wantUserID)
 			}
-			return want, nil
+			return want, 0, nil
 		},
 	}
 
@@ -90,9 +95,9 @@ func Test_GetAll(t *testing.T) {
 
 func Test_Unauthorized(t *testing.T) {
 	repo := &fakeRepo{
-		GetAllFunc: func(ctx context.Context, userID int) ([]models.Task, error) {
+		GetAllFunc: func(ctx context.Context, userID int, pag models.Pagination) ([]models.Task, int, error) {
 			t.Errorf("repository must not be called without userID")
-			return nil, nil
+			return nil, 0, nil
 		},
 		GetByIDFunc: func(ctx context.Context, id, userID int) (models.Task, error) {
 			t.Errorf("repository must not be called without userID")
@@ -329,8 +334,8 @@ func Test_Create(t *testing.T) {
 			}
 			return want, nil
 		},
-		GetAllFunc: func(ctx context.Context, userID int) ([]models.Task, error) {
-			return []models.Task{}, nil
+		GetAllFunc: func(ctx context.Context, userID int, pag models.Pagination) ([]models.Task, int, error) {
+			return []models.Task{}, 0, nil
 		},
 	}
 
@@ -370,9 +375,9 @@ func Test_Create_InvalidJSON(t *testing.T) {
 			t.Errorf("repository must not be called on invalid JSON")
 			return mt, nil
 		},
-		GetAllFunc: func(ctx context.Context, userID int) ([]models.Task, error) {
+		GetAllFunc: func(ctx context.Context, userID int, pag models.Pagination) ([]models.Task, int, error) {
 			t.Errorf("repository must not be called on invalid JSON")
-			return nil, nil
+			return nil, 0, nil
 		},
 	}
 
@@ -405,9 +410,9 @@ func Test_Create_EmptyTitle(t *testing.T) {
 			t.Errorf("repository must not be called on empty title")
 			return models.Task{}, nil
 		},
-		GetAllFunc: func(ctx context.Context, userID int) ([]models.Task, error) {
+		GetAllFunc: func(ctx context.Context, userID int, pag models.Pagination) ([]models.Task, int, error) {
 			t.Errorf("repository must not be called on empty title")
-			return nil, nil
+			return nil, 0, nil
 		},
 	}
 
@@ -462,8 +467,8 @@ func Test_Create_Duplicate(t *testing.T) {
 	wantUserID := 2
 
 	repo := &fakeRepo{
-		GetAllFunc: func(ctx context.Context, userID int) ([]models.Task, error) {
-			return []models.Task{{Title: "Dinner", Done: false}}, nil
+		GetAllFunc: func(ctx context.Context, userID int, pag models.Pagination) ([]models.Task, int, error) {
+			return []models.Task{{Title: "Dinner", Done: false}}, 0, nil
 		},
 		CreateFunc: func(ctx context.Context, mt models.Task) (models.Task, error) {
 			t.Errorf("repository must not be called on duplicate title")
@@ -497,9 +502,9 @@ func Test_Create_BodyTooLarge(t *testing.T) {
 	wantUserID := 2
 
 	repo := &fakeRepo{
-		GetAllFunc: func(ctx context.Context, userID int) ([]models.Task, error) {
+		GetAllFunc: func(ctx context.Context, userID int, pag models.Pagination) ([]models.Task, int, error) {
 			t.Errorf("repository must not be called on too large body")
-			return nil, nil
+			return nil, 0, nil
 		},
 		CreateFunc: func(ctx context.Context, mt models.Task) (models.Task, error) {
 			t.Errorf("repository must not be called on too large body")
@@ -531,8 +536,8 @@ func Test_InternalError(t *testing.T) {
 	errDB := errors.New("db down")
 
 	repo := &fakeRepo{
-		GetAllFunc: func(ctx context.Context, userID int) ([]models.Task, error) {
-			return nil, errDB
+		GetAllFunc: func(ctx context.Context, userID int, pag models.Pagination) ([]models.Task, int, error) {
+			return nil, 0, errDB
 		},
 		GetByIDFunc: func(ctx context.Context, id, userID int) (models.Task, error) {
 			return models.Task{}, errDB
