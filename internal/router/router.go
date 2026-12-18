@@ -3,11 +3,13 @@ package router
 import (
 	"log/slog"
 	"net/http"
+	_ "todo_api/docs"
 	"todo_api/internal/handler"
 	"todo_api/internal/logger"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	httpSwagger "github.com/swaggo/http-swagger/v2"
 )
 
 func NewRouter(sloger *slog.Logger, h *handler.TaskHandler, authH *handler.AuthHandler, secret string) *chi.Mux {
@@ -31,6 +33,10 @@ func NewRouter(sloger *slog.Logger, h *handler.TaskHandler, authH *handler.AuthH
 			})
 		})
 	})
+
+	r.Get("/swagger/*", httpSwagger.Handler(
+		httpSwagger.URL("/swagger/doc.json"),
+	))
 
 	r.Handle("/*", http.FileServer(http.Dir("web")))
 	return r

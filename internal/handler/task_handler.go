@@ -77,6 +77,19 @@ func NewTaskHandler(svc *service.TaskService, log *slog.Logger) *TaskHandler {
 	return &TaskHandler{service: svc, log: log}
 }
 
+// GetAll godoc
+//
+//	@Summary		Список задач
+//	@Description	Возвращает задачи текущего пользователя с постраничной навигацией.
+//	@Tags			tasks
+//	@Produce		json
+//	@Param			page	query		int	false	"Номер страницы"	minimum(1)	maximum(1000)	default(1)
+//	@Param			limit	query		int	false	"Размер страницы"	minimum(1)	maximum(20)		default(5)
+//	@Success		200		{object}	handler.TaskListResponse
+//	@Failure		400		{object}	apierror.Response
+//	@Failure		401		{object}	apierror.Response
+//	@Failure		500		{object}	apierror.Response
+//	@Router			/tasks/ [get]
 func (h *TaskHandler) GetAll(w http.ResponseWriter, r *http.Request) {
 	userID, ok := r.Context().Value(userIDKey).(int)
 	if !ok {
@@ -117,6 +130,19 @@ func (h *TaskHandler) GetAll(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// GetByID godoc
+//
+//	@Summary		Задач по идентификатору
+//	@Description	Возвращает одну задачу по заданному идентификатору.
+//	@Tags			tasks
+//	@Produce		json
+//	@Param			id	path		int	true	"ID задачи"
+//	@Success		200	{object}	models.Task
+//	@Failure		400	{object}	apierror.Response
+//	@Failure		401	{object}	apierror.Response
+//	@Failure		404	{object}	apierror.Response
+//	@Failure		500	{object}	apierror.Response
+//	@Router			/tasks/{id} [get]
 func (h *TaskHandler) GetByID(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.Atoi(r.PathValue("id"))
 	if err != nil {
@@ -153,6 +179,19 @@ func (h *TaskHandler) GetByID(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// Create godoc
+//
+//	@Summary		Создание задачи
+//	@Description	Создаёт задачу с обязательным полем title. Поле description необязательное. Дубликат активной задачи возвращает 409.
+//	@Tags			tasks
+//	@Produce		json
+//	@Param			request	body		handler.CreateTaskRequest	true	"Данные задачи"
+//	@Success		201		{object}	models.Task
+//	@Failure		400		{object}	apierror.Response
+//	@Failure		401		{object}	apierror.Response
+//	@Failure		409		{object}	apierror.Response
+//	@Failure		500		{object}	apierror.Response
+//	@Router			/tasks/ [post]
 func (h *TaskHandler) Create(w http.ResponseWriter, r *http.Request) {
 	userID, ok := r.Context().Value(userIDKey).(int)
 	if !ok {
@@ -202,6 +241,20 @@ func (h *TaskHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// Update godoc
+//
+//	@Summary		Обновляет задачу
+//	@Description	Обновляет поля задачи, выбранной по идентификатору. Поле title обязательно
+//	@Tags			tasks
+//	@Produce		json
+//	@Param			id		path		int							true	"ID задачи"
+//	@Param			request	body		handler.UpdateTaskRequest	true	"Данные задачи"
+//	@Success		200		{object}	models.Task
+//	@Failure		400		{object}	apierror.Response
+//	@Failure		401		{object}	apierror.Response
+//	@Failure		404		{object}	apierror.Response
+//	@Failure		500		{object}	apierror.Response
+//	@Router			/tasks/{id} [put]
 func (h *TaskHandler) Update(w http.ResponseWriter, r *http.Request) {
 	userID, ok := r.Context().Value(userIDKey).(int)
 	if !ok {
@@ -262,6 +315,18 @@ func (h *TaskHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// Delete godoc
+//
+//	@Summary		Удаление задачи
+//	@Description	Удаление задачи по выбранному идентификатору.
+//	@Tags			tasks
+//	@Param			id	path	int	true	"ID задачи"
+//	@Success		204	"No content"
+//	@Failure		400	{object}	apierror.Response
+//	@Failure		401	{object}	apierror.Response
+//	@Failure		404	{object}	apierror.Response
+//	@Failure		500	{object}	apierror.Response
+//	@Router			/tasks/{id} [delete]
 func (h *TaskHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.Atoi(r.PathValue("id"))
 	if err != nil {
