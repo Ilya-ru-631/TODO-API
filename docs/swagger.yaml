@@ -9,6 +9,13 @@ definitions:
       message:
         type: string
     type: object
+  handler.CreateTaskRequest:
+    properties:
+      description:
+        type: string
+      title:
+        type: string
+    type: object
   handler.TaskListResponse:
     properties:
       limit:
@@ -23,6 +30,15 @@ definitions:
         type: integer
       total_pages:
         type: integer
+    type: object
+  handler.UpdateTaskRequest:
+    properties:
+      description:
+        type: string
+      done:
+        type: boolean
+      title:
+        type: string
     type: object
   models.Task:
     properties:
@@ -84,7 +100,73 @@ paths:
       summary: Список задач
       tags:
       - tasks
+    post:
+      description: Создаёт задачу с обязательным полем title. Поле description необязательное.
+        Дубликат активной задачи возвращает 409.
+      parameters:
+      - description: Данные задачи
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.CreateTaskRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/models.Task'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apierror.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apierror.Response'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/apierror.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apierror.Response'
+      summary: Создание задачи
+      tags:
+      - tasks
   /tasks/{id}:
+    delete:
+      description: Удаление задачи по выбранному идентификатору.
+      parameters:
+      - description: ID задачи
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apierror.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apierror.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/apierror.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apierror.Response'
+      summary: Удаление задачи
+      tags:
+      - tasks
     get:
       description: Возвращает одну задачу по заданному идентификатору.
       parameters:
@@ -117,6 +199,47 @@ paths:
           schema:
             $ref: '#/definitions/apierror.Response'
       summary: Задач по идентификатору
+      tags:
+      - tasks
+    put:
+      description: Обновляет поля задачи, выбранной по идентификатору. Поле title
+        обязательно
+      parameters:
+      - description: ID задачи
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Данные задачи
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.UpdateTaskRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Task'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apierror.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apierror.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/apierror.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apierror.Response'
+      summary: Обновляет задачу
       tags:
       - tasks
 swagger: "2.0"
