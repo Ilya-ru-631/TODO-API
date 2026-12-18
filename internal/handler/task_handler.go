@@ -77,6 +77,18 @@ func NewTaskHandler(svc *service.TaskService, log *slog.Logger) *TaskHandler {
 	return &TaskHandler{service: svc, log: log}
 }
 
+// GetAll godoc
+// @Summary      Список задач
+// @Description  Возвращает задачи текущего пользователя с постраничной навигацией.
+// @Tags         tasks
+// @Produce      json
+// @Param        page   query  int  false  "Номер страницы"  minimum(1)  maximum(1000)  default(1)
+// @Param        limit  query  int  false  "Размер страницы"  minimum(1)  maximum(20)    default(5)
+// @Success      200    {object}  handler.TaskListResponse
+// @Failure      400    {object}  apierror.Response
+// @Failure      401    {object}  apierror.Response
+// @Failure      500    {object}  apierror.Response
+// @Router       /tasks/ [get]
 func (h *TaskHandler) GetAll(w http.ResponseWriter, r *http.Request) {
 	userID, ok := r.Context().Value(userIDKey).(int)
 	if !ok {
