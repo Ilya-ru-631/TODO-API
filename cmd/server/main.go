@@ -30,11 +30,15 @@ func getEnv(key, defaultValue string) string {
 	return get
 }
 
-// @title			TODO API
-// @version		1.0
-// @description	API для управления задачами.
-// @host			localhost:8080
-// @BasePath		/api/v1
+// @title						TODO API
+// @version					1.0
+// @description				API для управления задачами.
+// @host						localhost:8080
+// @BasePath					/api/v1
+// @securityDefinitions.apikey	BearerAuth
+// @in							header
+// @name						Authorization
+// @description				Введите "Bearer " и JWT-токен, полученный в /login или /register.
 func main() {
 	if err := godotenv.Load(); err != nil {
 		log.Println("no .env file found, relying on real environment variables")

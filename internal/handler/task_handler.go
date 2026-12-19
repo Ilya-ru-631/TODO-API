@@ -83,6 +83,7 @@ func NewTaskHandler(svc *service.TaskService, log *slog.Logger) *TaskHandler {
 //	@Description	Возвращает задачи текущего пользователя с постраничной навигацией.
 //	@Tags			tasks
 //	@Produce		json
+//	@Security		BearerAuth
 //	@Param			page	query		int	false	"Номер страницы"	minimum(1)	maximum(1000)	default(1)
 //	@Param			limit	query		int	false	"Размер страницы"	minimum(1)	maximum(20)		default(5)
 //	@Success		200		{object}	handler.TaskListResponse
@@ -132,10 +133,11 @@ func (h *TaskHandler) GetAll(w http.ResponseWriter, r *http.Request) {
 
 // GetByID godoc
 //
-//	@Summary		Задач по идентификатору
+//	@Summary		Задача по идентификатору
 //	@Description	Возвращает одну задачу по заданному идентификатору.
 //	@Tags			tasks
 //	@Produce		json
+//	@Security		BearerAuth
 //	@Param			id	path		int	true	"ID задачи"
 //	@Success		200	{object}	models.Task
 //	@Failure		400	{object}	apierror.Response
@@ -184,7 +186,9 @@ func (h *TaskHandler) GetByID(w http.ResponseWriter, r *http.Request) {
 //	@Summary		Создание задачи
 //	@Description	Создаёт задачу с обязательным полем title. Поле description необязательное. Дубликат активной задачи возвращает 409.
 //	@Tags			tasks
+//	@Accept			json
 //	@Produce		json
+//	@Security		BearerAuth
 //	@Param			request	body		handler.CreateTaskRequest	true	"Данные задачи"
 //	@Success		201		{object}	models.Task
 //	@Failure		400		{object}	apierror.Response
@@ -244,9 +248,11 @@ func (h *TaskHandler) Create(w http.ResponseWriter, r *http.Request) {
 // Update godoc
 //
 //	@Summary		Обновляет задачу
-//	@Description	Обновляет поля задачи, выбранной по идентификатору. Поле title обязательно
+//	@Description	Обновляет поля задачи, выбранной по идентификатору. Поле title обязательно.
 //	@Tags			tasks
+//	@Accept			json
 //	@Produce		json
+//	@Security		BearerAuth
 //	@Param			id		path		int							true	"ID задачи"
 //	@Param			request	body		handler.UpdateTaskRequest	true	"Данные задачи"
 //	@Success		200		{object}	models.Task
@@ -320,8 +326,9 @@ func (h *TaskHandler) Update(w http.ResponseWriter, r *http.Request) {
 //	@Summary		Удаление задачи
 //	@Description	Удаление задачи по выбранному идентификатору.
 //	@Tags			tasks
+//	@Security		BearerAuth
 //	@Param			id	path	int	true	"ID задачи"
-//	@Success		204	"No content"
+//	@Success		204	"No Content"
 //	@Failure		400	{object}	apierror.Response
 //	@Failure		401	{object}	apierror.Response
 //	@Failure		404	{object}	apierror.Response

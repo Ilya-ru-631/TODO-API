@@ -16,6 +16,20 @@ definitions:
       title:
         type: string
     type: object
+  handler.LoginRequest:
+    properties:
+      password:
+        type: string
+      username:
+        type: string
+    type: object
+  handler.RegisterRequest:
+    properties:
+      password:
+        type: string
+      username:
+        type: string
+    type: object
   handler.TaskListResponse:
     properties:
       limit:
@@ -30,6 +44,11 @@ definitions:
         type: integer
       total_pages:
         type: integer
+    type: object
+  handler.TokenRequest:
+    properties:
+      token:
+        type: string
     type: object
   handler.UpdateTaskRequest:
     properties:
@@ -60,6 +79,76 @@ info:
   title: TODO API
   version: "1.0"
 paths:
+  /login:
+    post:
+      consumes:
+      - application/json
+      description: Проверяет username и password и возвращает JWT-токен. Поля username
+        и password обязательны.
+      parameters:
+      - description: Учётные данные
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handler.TokenRequest'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apierror.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apierror.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apierror.Response'
+      summary: Вход в систему
+      tags:
+      - auth
+  /register:
+    post:
+      consumes:
+      - application/json
+      description: Создаёт нового пользователя и возвращает JWT-токен. Поля username
+        и password обязательны.
+      parameters:
+      - description: Данные для регистрации
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.RegisterRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/handler.TokenRequest'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apierror.Response'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/apierror.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apierror.Response'
+      summary: Регистрация пользователя
+      tags:
+      - auth
   /tasks/:
     get:
       description: Возвращает задачи текущего пользователя с постраничной навигацией.
@@ -97,10 +186,14 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/apierror.Response'
+      security:
+      - BearerAuth: []
       summary: Список задач
       tags:
       - tasks
     post:
+      consumes:
+      - application/json
       description: Создаёт задачу с обязательным полем title. Поле description необязательное.
         Дубликат активной задачи возвращает 409.
       parameters:
@@ -133,6 +226,8 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/apierror.Response'
+      security:
+      - BearerAuth: []
       summary: Создание задачи
       tags:
       - tasks
@@ -147,7 +242,7 @@ paths:
         type: integer
       responses:
         "204":
-          description: No content
+          description: No Content
         "400":
           description: Bad Request
           schema:
@@ -164,6 +259,8 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/apierror.Response'
+      security:
+      - BearerAuth: []
       summary: Удаление задачи
       tags:
       - tasks
@@ -198,12 +295,16 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/apierror.Response'
-      summary: Задач по идентификатору
+      security:
+      - BearerAuth: []
+      summary: Задача по идентификатору
       tags:
       - tasks
     put:
+      consumes:
+      - application/json
       description: Обновляет поля задачи, выбранной по идентификатору. Поле title
-        обязательно
+        обязательно.
       parameters:
       - description: ID задачи
         in: path
@@ -239,7 +340,15 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/apierror.Response'
+      security:
+      - BearerAuth: []
       summary: Обновляет задачу
       tags:
       - tasks
+securityDefinitions:
+  BearerAuth:
+    description: Введите "Bearer " и JWT-токен, полученный в /login или /register.
+    in: header
+    name: Authorization
+    type: apiKey
 swagger: "2.0"
