@@ -24,6 +24,19 @@ func NewAuthHandler(svc *service.UserService, log *slog.Logger) *AuthHandler {
 	return &AuthHandler{service: svc, log: log}
 }
 
+// Register godoc
+//
+//	@Summary		Регистрация пользователя
+//	@Description	Создаёт нового пользователя и возвращает JWT-токен. Поля username и password обязательны.
+//	@Tags			auth
+//	@Accept			json
+//	@Produce		json
+//	@Param			request	body		handler.RegisterRequest	true	"Данные для регистрации"
+//	@Success		201		{object}	handler.TokenRequest
+//	@Failure		400		{object}	apierror.Response
+//	@Failure		409		{object}	apierror.Response
+//	@Failure		500		{object}	apierror.Response
+//	@Router			/register [post]
 func (a *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	var req RegisterRequest
 
@@ -70,6 +83,19 @@ func (a *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// Login godoc
+//
+//	@Summary		Вход в систему
+//	@Description	Проверяет username и password и возвращает JWT-токен. Поля username и password обязательны.
+//	@Tags			auth
+//	@Accept			json
+//	@Produce		json
+//	@Param			request	body		handler.LoginRequest	true	"Учётные данные"
+//	@Success		200		{object}	handler.TokenRequest
+//	@Failure		400		{object}	apierror.Response
+//	@Failure		401		{object}	apierror.Response
+//	@Failure		500		{object}	apierror.Response
+//	@Router			/login [post]
 func (a *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	var req LoginRequest
 
